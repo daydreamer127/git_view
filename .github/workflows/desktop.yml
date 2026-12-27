@@ -1,4 +1,4 @@
-name: Git View desktop v1.0.0
+name: Complete desktop releases
 on:
   push:
     branches: [build/desktop-v1]
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-15]
+        os: [macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -28,17 +28,6 @@ jobs:
           git clone --depth 1 -b 3.29.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter pub get
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          flutter build windows --release
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $dir = 'build/windows/x64/runner/Release'
-          foreach ($f in 'git_view.exe','flutter_windows.dll','data/app.so') {
-            if (!(Test-Path "$dir/$f")) { throw "Missing $f" }
-          }
-          Copy-Item LICENSE,README.md $dir
-          Compress-Archive "$dir/*" git_view-1.0.0-windows-x64.zip
       - if: runner.os == 'macOS'
         run: |
           flutter build macos --release
@@ -52,7 +41,29 @@ jobs:
           name: package-${{ runner.os }}
           path: git_view-*.zip
           if-no-files-found: error
-  publish:
+  publish-windows:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: package-Windows
+          run-id: 52112019326
+          github-token: ${{ github.token }}
+      - name: Verify and publish Windows
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          f=git_view-1.0.0-windows-x64.zip
+          unzip -tq "$f"
+          unzip -Z1 "$f" | head -20
+          sha256sum "$f" > "$f.sha256"
+          cat "$f.sha256"
+          gh release upload v1.0.0 "$f" "$f.sha256"
+  publish-mac:
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -60,13 +71,14 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          pattern: package-*
-          merge-multiple: true
-      - name: Publish verified archives
+          name: package-macOS
+      - name: Verify and publish macOS
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          for f in git_view-*.zip; do unzip -tq "$f"; done
-          sha256sum git_view-*.zip > SHA256SUMS-desktop.txt
-          gh release upload v1.0.0 git_view-*.zip SHA256SUMS-desktop.txt
+          f=git_view-1.0.0-macos.zip
+          unzip -tq "$f"
+          sha256sum "$f" > "$f.sha256"
+          cat "$f.sha256"
+          gh release upload v1.0.0 "$f" "$f.sha256"
