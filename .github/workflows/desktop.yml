@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26]
+        os: [macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -41,28 +41,6 @@ jobs:
           name: package-${{ runner.os }}
           path: git_view-*.zip
           if-no-files-found: error
-  publish-windows:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/download-artifact@v7
-        with:
-          name: package-Windows
-          run-id: 52112019326
-          github-token: ${{ github.token }}
-      - name: Verify and publish Windows
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          f=git_view-1.0.0-windows-x64.zip
-          unzip -tq "$f"
-          unzip -Z1 "$f" | head -20
-          sha256sum "$f" > "$f.sha256"
-          cat "$f.sha256"
-          gh release upload v1.0.0 "$f" "$f.sha256"
   publish-mac:
     needs: build
     runs-on: ubuntu-latest
@@ -81,4 +59,5 @@ jobs:
           unzip -tq "$f"
           sha256sum "$f" > "$f.sha256"
           cat "$f.sha256"
+          if gh release view v1.0.0 --json assets --jq '.assets[].name' | grep -Fxq "$f"; then exit 0; fi
           gh release upload v1.0.0 "$f" "$f.sha256"
