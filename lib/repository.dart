@@ -35,7 +35,14 @@ class Repository {
     );
     String decode(dynamic bytes) =>
         utf8.decode(bytes as List<int>, allowMalformed: true).trimRight();
-    if (result.exitCode != 0) throw Exception(decode(result.stderr));
+    if (result.exitCode != 0) {
+      throw Exception(
+        [
+          decode(result.stderr),
+          decode(result.stdout),
+        ].where((s) => s.isNotEmpty).join('\n'),
+      );
+    }
     return decode(result.stdout);
   }
 

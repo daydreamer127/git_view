@@ -1,3 +1,4 @@
+import 'workspace_dialog.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -112,6 +113,19 @@ class _ViewerState extends State<Viewer> {
     } finally {
       if (mounted && token == generation) setState(() => busy = false);
     }
+  }
+
+  Future<void> openActions() async {
+    final current = repo;
+    if (current == null || busy) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => WorkspaceDialog(current),
+    );
+    if (!mounted) return;
+    path.text = current.path;
+    await load(branch);
   }
 
   void select(Commit? c) => setState(() {
@@ -479,6 +493,19 @@ class _ViewerState extends State<Viewer> {
                       onPressed: () => load(),
                       child: const Text('打开'),
                     ),
+                    if (repo != null)
+                      if (wide)
+                        TextButton.icon(
+                          onPressed: busy ? null : openActions,
+                          icon: const Icon(Icons.sync),
+                          label: const Text('提交与同步'),
+                        )
+                      else
+                        IconButton(
+                          tooltip: '提交与同步',
+                          onPressed: busy ? null : openActions,
+                          icon: const Icon(Icons.sync),
+                        ),
                     IconButton(
                       tooltip: '刷新 (F5)',
                       onPressed: () => load(branch),
