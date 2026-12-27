@@ -1,0 +1,72 @@
+name: Git View desktop v1.0.0
+on:
+  push:
+    branches: [build/desktop-v1]
+    paths: [.github/workflows/desktop.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Fetch release sources and Flutter
+        shell: bash
+        run: |
+          set -eu
+          curl -fLsS --retry 3 https://github.com/daydreamer127/git_view/archive/2b134eb2655436f5f32c02b301a22b035d952e67222f44c1ec6d9165b7a0eb8c.tar.gz -o src.tgz
+          tar -xzf src.tgz --strip-components=1
+          git clone --depth 1 -b 3.29.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          flutter build windows --release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dir = 'build/windows/x64/runner/Release'
+          foreach ($f in 'git_view.exe','flutter_windows.dll','data/app.so') {
+            if (!(Test-Path "$dir/$f")) { throw "Missing $f" }
+          }
+          Copy-Item LICENSE,README.md $dir
+          Compress-Archive "$dir/*" git_view-1.0.0-windows-x64.zip
+      - if: runner.os == 'macOS'
+        run: |
+          flutter build macos --release
+          app=build/macos/Build/Products/Release/git_view.app
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          lipo -archs "$app/Contents/MacOS/git_view"
+          ditto -c -k --keepParent "$app" git_view-1.0.0-macos.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: package-${{ runner.os }}
+          path: git_view-*.zip
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: package-*
+          merge-multiple: true
+      - name: Publish verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for f in git_view-*.zip; do unzip -tq "$f"; done
+          sha256sum git_view-*.zip > SHA256SUMS-desktop.txt
+          gh release upload v1.0.0 git_view-*.zip SHA256SUMS-desktop.txt
